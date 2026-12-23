@@ -195,6 +195,9 @@ jobs:
           name: x86_64-pc-windows-msvc
 
       - name: Build rustdesk
+        env:
+          # Chave pública do portal (base64). Vazia: o agente não exige autorização.
+          RR_AUTH_PK: ${{ vars.RR_AUTH_PK }}
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk

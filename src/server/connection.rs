@@ -444,6 +444,8 @@ pub struct Connection<'a> {
     server_audit_conn: String,
     server_audit_file: String,
     controlled_context: Option<ControlledContext>,
+    // Right Remote: this connection presented a valid portal authorization.
+    rr_authorized: bool,
     lr: LoginRequest,
     // Authentication retries may update credentials, but not the requested session scope.
     // A digest, so no peer-controlled strings are retained.
@@ -677,6 +679,7 @@ impl Connection<'_> {
             server_audit_conn: "".to_owned(),
             server_audit_file: "".to_owned(),
             controlled_context,
+            rr_authorized: false,
             lr: Default::default(),
             login_scope: None,
             peer_argb: 0u32,
@@ -1643,7 +1646,7 @@ impl Connection<'_> {
         let audit_ref = self
             .controlled_context
             .as_ref()
-            .map(|c| c.conn_audit_ref.as_str())?;
+            .map(|c| crate::rr_auth::split_context(&c.conn_audit_ref).0)?;
         if audit_ref.is_empty() {
             None
         } else {
@@ -1944,9 +1947,51 @@ impl Connection<'_> {
 
     // Returns whether this connection should be kept alive.
     // `true` does not necessarily mean authorization succeeded (e.g. REQUIRE_2FA case).
+    /// Right Remote: a managed build lets a connection in only with an authorization from the
+    /// portal. Checked once per connection, since an authorization is single use and a login
+    /// may be retried on the same connection.
+    async fn check_rr_authorization(&mut self) -> bool {
+        if !crate::rr_auth::enforced() || self.rr_authorized {
+            return true;
+        }
+        let context = self
+            .controlled_context
+            .as_ref()
+            .map(|c| c.conn_audit_ref.clone())
+            .unwrap_or_default();
+        match crate::rr_auth::authorize(&context, &Config::get_id()) {
+            Ok(grant) => {
+                log::info!(
+                    "Right Remote: connection #{} from {} authorized, session={}, operator={}",
+                    self.inner.id(),
+                    self.ip,
+                    grant.session,
+                    grant.operator
+                );
+                self.rr_authorized = true;
+                true
+            }
+            Err(reason) => {
+                log::warn!(
+                    "Right Remote: connection #{} from {} refused: {:?}",
+                    self.inner.id(),
+                    self.ip,
+                    reason
+                );
+                self.send_login_error_before_close("Not authorized by Right Remote")
+                    .await;
+                false
+            }
+        }
+    }
+
     async fn send_logon_response_and_keep_alive(&mut self) -> bool {
         if self.authorized {
             return true;
+        }
+        // The only place a connection becomes authorized, whichever way it got here.
+        if !self.check_rr_authorization().await {
+            return false;
         }
         if self.require_2fa.is_some() && !self.is_recent_session(true) && !self.from_switch {
             self.require_2fa.as_ref().map(|totp| {
@@ -3061,6 +3106,10 @@ impl Connection<'_> {
             self.handle_login_request_without_validation(&lr).await;
             if self.authorized {
                 return true;
+            }
+            // Before any password is looked at, so an unauthorized peer learns nothing from it.
+            if !self.check_rr_authorization().await {
+                return false;
             }
             self.reset_session_scope_for_login();
             if !self.check_id_whitelist().await {
