@@ -107,9 +107,11 @@ async fn start_hbbs_sync_async() {
     let mut last_sent = None;
     let mut info_uploaded = InfoUploaded::default();
     let mut sysinfo_ver = "".to_owned();
+    let mut rr_usage = crate::rr_usage::Collector::new();
     loop {
         tokio::select! {
             _ = interval.tick() => {
+                rr_usage.sample();
                 let url = heartbeat_url();
                 let id = Config::get_id();
                 if url.is_empty() {
@@ -253,6 +255,9 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
+                if let Some(usage) = rr_usage.report_if_due() {
+                    v["rr_usage"] = usage;
+                }
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
