@@ -2213,6 +2213,31 @@ pub fn prepare_custom_client_update() -> ResultType<bool> {
     Ok(true)
 }
 
+/// Name of the file the person opened: the packer's own name when it started
+/// this process, otherwise this executable's.
+pub fn rr_launcher_name(arg_exe: &str) -> String {
+    std::env::var(PORTABLE_APPNAME_RUNTIME_ENV_KEY).unwrap_or_else(|_| arg_exe.to_owned())
+}
+
+/// Installs like `--silent-install` (service, shortcuts, reinstall over an
+/// existing installation), asking only for elevation. A refused prompt fails
+/// before the install script runs. On success the installed window opens, so
+/// the person sees it is done; on failure a notification says so.
+pub fn rr_install_on_open() {
+    use tauri_winrt_notification::{Duration, Sound, Toast};
+    let options = get_silent_install_options(None);
+    if let Err(err) = install_me(options, "".to_owned(), false, false) {
+        log::error!("Failed to install: {err}");
+        Toast::new(Toast::POWERSHELL_APP_ID)
+            .title(&crate::get_app_name())
+            .text1(&crate::client::translate("Installation failed!".to_string()))
+            .sound(Some(Sound::Default))
+            .duration(Duration::Short)
+            .show()
+            .ok();
+    }
+}
+
 pub fn get_license_from_exe_name() -> ResultType<CustomServer> {
     if crate::rr_brand::has_embedded_server() {
         bail!("The server is embedded in this build");

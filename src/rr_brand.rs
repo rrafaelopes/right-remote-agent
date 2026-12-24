@@ -66,6 +66,16 @@ const PINNED_BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("hide-remote-printer-settings", "Y"),
 ];
 
+/// Opening the installer package (a file named `...install.exe`, which the
+/// packer turns into a lone `--install`) installs at once, behind the Windows
+/// elevation prompt only, instead of showing the install page. Any other name
+/// or argument keeps the usual behaviour, including `--install` asked from a
+/// window opened under another name.
+pub fn installs_on_open(args: &[String], launcher: &str) -> bool {
+    matches!(args, [arg] if arg == "--install")
+        && launcher.to_lowercase().ends_with("install.exe")
+}
+
 /// Server the agent belongs to, embedded by the build from the environment
 /// (`RR_SERVER_HOST`, `RR_SERVER_KEY`, `RR_SERVER_API`, `RR_SERVER_RELAY`) so
 /// that installing needs no `--config` step. Unset or empty: nothing is
@@ -150,6 +160,19 @@ mod tests {
     #[test]
     fn rendezvous_registration_is_pinned_to_tcp() {
         assert!(PINNED_SETTINGS.contains(&("disable-udp", "Y")));
+    }
+
+    #[test]
+    fn only_the_installer_package_installs_on_open() {
+        let args = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let install = args(&["--install"]);
+        assert!(installs_on_open(&install, "RightRemote-install.exe"));
+        assert!(installs_on_open(&install, r"C:\Users\a\Downloads\RightRemote-Install.EXE"));
+        assert!(!installs_on_open(&install, "RightRemote.exe"));
+        assert!(!installs_on_open(&install, "right-remote-agent-1.5.5-x86_64.exe"));
+        assert!(!installs_on_open(&args(&[]), "RightRemote-install.exe"));
+        assert!(!installs_on_open(&args(&["--server"]), "RightRemote-install.exe"));
+        assert!(!installs_on_open(&args(&["--install", "x"]), "RightRemote-install.exe"));
     }
 
     #[test]

@@ -246,6 +246,10 @@ pub fn core_main() -> Option<CoreMainAction> {
         #[cfg(windows)]
         {
             use crate::platform;
+            if crate::rr_brand::installs_on_open(&args, &platform::rr_launcher_name(&arg_exe)) {
+                platform::rr_install_on_open();
+                return None;
+            }
             if args[0] == "--uninstall" {
                 if let Err(err) = platform::uninstall_me(true) {
                     log::error!("Failed to uninstall: {}", err);

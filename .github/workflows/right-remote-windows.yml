@@ -251,13 +251,15 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/RightRemote.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/right-remote-agent-${{ env.VERSION }}-x86_64.exe
+          # O nome terminado em install.exe é o que faz dois cliques instalarem direto
+          # (rr_brand::installs_on_open). Versão e arquitetura ficam no nome do artefato.
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/RightRemote-install.exe
           sha256sum ./SignOutput/*.exe
 
       - name: Upload instalador (não assinado)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: right-remote-agent-windows-x86_64
+          name: right-remote-agent-${{ env.VERSION }}-windows-x86_64
           retention-days: 14
           if-no-files-found: error
           path: ./SignOutput/*.exe
