@@ -4199,7 +4199,7 @@ impl Connection<'_> {
                     }
                     #[cfg(feature = "flutter")]
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                    Some(misc::Union::SwitchSidesRequest(s)) => {
+                    Some(misc::Union::SwitchSidesRequest(s)) if crate::rr_brand::SWITCH_SIDES => {
                         if let Ok(uuid) = uuid::Uuid::from_slice(&s.uuid.to_vec()[..]) {
                             if crate::server::insert_pending_switch_sides_uuid(
                                 self.lr.my_id.clone(),

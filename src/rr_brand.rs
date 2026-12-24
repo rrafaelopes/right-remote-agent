@@ -26,6 +26,11 @@ pub const LOCAL_LISTENERS: bool = false;
 /// release over this agent. This build never makes the request.
 pub const UPDATE_CHECK: bool = false;
 
+/// "Switch sides" is the one outgoing session upstream still lets an
+/// incoming-only client start: the controller asks and this machine connects
+/// back to it. This build ignores the request.
+pub const SWITCH_SIDES: bool = false;
+
 /// Options pinned by the build. An overwritten option wins over the stored
 /// value, cannot be saved (by the UI, `--option` or a server strategy) and
 /// shows as a disabled control.
@@ -47,7 +52,13 @@ const PINNED_LOCAL_SETTINGS: &[(&str, &str)] = &[("enable-check-update", "N")];
 /// refuse. `--config` (server and key, administrator only) still works: it is
 /// how the installer points the agent at its server. Nothing here touches the
 /// tray icon, the incoming session window or its disconnect button.
-const PINNED_HARD_SETTINGS: &[(&str, &str)] = &[("disable-settings", "Y")];
+///
+/// `conn-type=incoming`: a managed machine is accessed and never starts a
+/// session. The home window loses the whole "Control Remote Desktop" side,
+/// and `Client::start` refuses every outgoing session whatever asks for it
+/// (`--connect`, the URL scheme, file transfer, port forward, terminal).
+const PINNED_HARD_SETTINGS: &[(&str, &str)] =
+    &[("disable-settings", "Y"), ("conn-type", "incoming")];
 const PINNED_BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("hide-general-settings", "Y"),
     ("hide-security-settings", "Y"),
@@ -95,6 +106,12 @@ mod tests {
     #[test]
     fn rendezvous_registration_is_pinned_to_tcp() {
         assert!(PINNED_SETTINGS.contains(&("disable-udp", "Y")));
+    }
+
+    #[test]
+    fn agent_is_incoming_only_with_no_outgoing_exception() {
+        assert!(PINNED_HARD_SETTINGS.contains(&("conn-type", "incoming")));
+        assert!(!SWITCH_SIDES);
     }
 
     #[test]
