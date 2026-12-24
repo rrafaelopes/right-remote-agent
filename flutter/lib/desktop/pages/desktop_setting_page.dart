@@ -2692,6 +2692,14 @@ class _AboutState extends State<_About> {
                             'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
+                          // Right Remote: crédito e licença do projeto de origem.
+                          const Text(
+                            'Right Remote é uma versão modificada do RustDesk '
+                            '(https://github.com/rustdesk/rustdesk), software '
+                            'livre sob a licença GNU AGPL-3.0. O código-fonte '
+                            'desta versão é fornecido a quem a recebe, sob pedido.',
+                            style: TextStyle(color: Colors.white),
+                          ),
                           Text(
                             translate('Slogan_tip'),
                             style: TextStyle(
