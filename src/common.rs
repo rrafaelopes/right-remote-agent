@@ -2520,6 +2520,8 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 
 pub fn load_custom_client() {
     if crate::rr_brand::apply() {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        crate::rr_id::ensure();
         return;
     }
     #[cfg(debug_assertions)]
