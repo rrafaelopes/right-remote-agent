@@ -66,6 +66,47 @@ const PINNED_BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("hide-remote-printer-settings", "Y"),
 ];
 
+/// Server the agent belongs to, embedded by the build from the environment
+/// (`RR_SERVER_HOST`, `RR_SERVER_KEY`, `RR_SERVER_API`, `RR_SERVER_RELAY`) so
+/// that installing needs no `--config` step. Unset or empty: nothing is
+/// embedded and the server comes from the stored configuration, as before.
+const SERVER_HOST: Option<&str> = option_env!("RR_SERVER_HOST");
+const SERVER_KEY: Option<&str> = option_env!("RR_SERVER_KEY");
+const SERVER_API: Option<&str> = option_env!("RR_SERVER_API");
+const SERVER_RELAY: Option<&str> = option_env!("RR_SERVER_RELAY");
+
+/// The embedded server as pinned options: it wins over a stored configuration
+/// and over `--config`, so an agent configured for another server moves by
+/// itself and nobody points this agent elsewhere. Changing server takes a new
+/// build. Without a host nothing is pinned, whatever else is set: a key or an
+/// API address alone must not be combined with someone else's server. With a
+/// host all four are pinned, an unset one as empty (API and relay are then
+/// derived from the host), so that no stored value of another server is used.
+fn server_settings(
+    host: Option<&'static str>,
+    key: Option<&'static str>,
+    api: Option<&'static str>,
+    relay: Option<&'static str>,
+) -> Vec<(&'static str, &'static str)> {
+    let value = |v: Option<&'static str>| v.map_or("", str::trim);
+    let host = value(host);
+    if host.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        ("custom-rendezvous-server", host),
+        ("key", value(key)),
+        ("api-server", value(api)),
+        ("relay-server", value(relay)),
+    ]
+}
+
+/// With an embedded server, a server spelled in the executable's file name
+/// (`host=...,key=...`) is ignored: it would otherwise win over every option.
+pub fn has_embedded_server() -> bool {
+    !server_settings(SERVER_HOST, SERVER_KEY, SERVER_API, SERVER_RELAY).is_empty()
+}
+
 /// Returns `true` so the caller skips `custom.txt`: a file signed by RustDesk
 /// must not rename or reconfigure this agent.
 pub fn apply() -> bool {
@@ -73,6 +114,9 @@ pub fn apply() -> bool {
     *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
     let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
     for (k, v) in PINNED_SETTINGS {
+        settings.insert(k.to_string(), v.to_string());
+    }
+    for (k, v) in server_settings(SERVER_HOST, SERVER_KEY, SERVER_API, SERVER_RELAY) {
         settings.insert(k.to_string(), v.to_string());
     }
     let mut local_settings = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
@@ -106,6 +150,30 @@ mod tests {
     #[test]
     fn rendezvous_registration_is_pinned_to_tcp() {
         assert!(PINNED_SETTINGS.contains(&("disable-udp", "Y")));
+    }
+
+    #[test]
+    fn embedded_server_is_pinned_only_when_the_build_names_a_host() {
+        assert!(server_settings(None, None, None, None).is_empty());
+        assert!(server_settings(Some(""), Some("k"), Some("https://a"), Some("r")).is_empty());
+        assert_eq!(
+            server_settings(Some(" rr.example "), Some("k"), Some(""), None),
+            vec![
+                ("custom-rendezvous-server", "rr.example"),
+                ("key", "k"),
+                ("api-server", ""),
+                ("relay-server", ""),
+            ]
+        );
+        assert_eq!(
+            server_settings(Some("h"), Some("k"), Some("https://a"), Some("r")),
+            vec![
+                ("custom-rendezvous-server", "h"),
+                ("key", "k"),
+                ("api-server", "https://a"),
+                ("relay-server", "r"),
+            ]
+        );
     }
 
     #[test]

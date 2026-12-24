@@ -205,6 +205,12 @@ jobs:
         env:
           # Chave pública do portal (base64). Vazia: o agente não exige autorização.
           RR_AUTH_PK: ${{ vars.RR_AUTH_PK }}
+          # Servidor embutido no agente (rr_brand.rs). RR_SERVER_HOST vazia: nada é
+          # embutido e o servidor vem da configuração gravada (--config), como antes.
+          RR_SERVER_HOST: ${{ vars.RR_SERVER_HOST }}
+          RR_SERVER_KEY: ${{ vars.RR_SERVER_KEY }}
+          RR_SERVER_API: ${{ vars.RR_SERVER_API }}
+          RR_SERVER_RELAY: ${{ vars.RR_SERVER_RELAY }}
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk
