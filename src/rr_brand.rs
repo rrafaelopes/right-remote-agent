@@ -33,6 +33,11 @@ const PINNED_SETTINGS: &[(&str, &str)] = &[
     ("direct-server", "N"),
     ("enable-lan-discovery", "N"),
     ("allow-auto-update", "N"),
+    // Registers with the rendezvous server over its TCP stream. Over UDP the
+    // server hands a session request (WebRTC offer plus the authorization) to
+    // the agent as one unacknowledged datagram, and a lost one fails the
+    // attempt; the authorization would also cross that leg unencrypted.
+    ("disable-udp", "Y"),
 ];
 const PINNED_LOCAL_SETTINGS: &[(&str, &str)] = &[("enable-check-update", "N")];
 
@@ -85,6 +90,11 @@ mod tests {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
         assert!(!APP_NAME.eq_ignore_ascii_case("RustDesk"));
+    }
+
+    #[test]
+    fn rendezvous_registration_is_pinned_to_tcp() {
+        assert!(PINNED_SETTINGS.contains(&("disable-udp", "Y")));
     }
 
     #[test]
