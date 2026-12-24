@@ -22,10 +22,33 @@ pub const APP_NAME: &str = "RightRemote";
 /// passes through the rendezvous server. This build never starts them.
 pub const LOCAL_LISTENERS: bool = false;
 
+/// The update check asks `api.rustdesk.com` and would install RustDesk's own
+/// release over this agent. This build never makes the request.
+pub const UPDATE_CHECK: bool = false;
+
+/// Options pinned by the build. An overwritten option wins over the stored
+/// value, cannot be saved (by the UI, `--option` or a server strategy) and
+/// shows as a disabled control.
+const PINNED_SETTINGS: &[(&str, &str)] = &[
+    ("direct-server", "N"),
+    ("enable-lan-discovery", "N"),
+    ("allow-auto-update", "N"),
+];
+const PINNED_LOCAL_SETTINGS: &[(&str, &str)] = &[("enable-check-update", "N")];
+
 /// Returns `true` so the caller skips `custom.txt`: a file signed by RustDesk
 /// must not rename or reconfigure this agent.
 pub fn apply() -> bool {
-    *hbb_common::config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
+    use hbb_common::config;
+    *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
+    let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
+    for (k, v) in PINNED_SETTINGS {
+        settings.insert(k.to_string(), v.to_string());
+    }
+    let mut local_settings = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
+    for (k, v) in PINNED_LOCAL_SETTINGS {
+        local_settings.insert(k.to_string(), v.to_string());
+    }
     true
 }
 
