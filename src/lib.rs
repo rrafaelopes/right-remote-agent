@@ -44,6 +44,7 @@ pub mod flutter_ffi;
 use common::*;
 mod auth_2fa;
 mod rr_auth;
+mod rr_brand;
 mod trusted_devices;
 #[cfg(not(target_os = "ios"))]
 mod clipboard;
