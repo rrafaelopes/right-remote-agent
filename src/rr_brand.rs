@@ -36,6 +36,20 @@ const PINNED_SETTINGS: &[(&str, &str)] = &[
 ];
 const PINNED_LOCAL_SETTINGS: &[(&str, &str)] = &[("enable-check-update", "N")];
 
+/// The person at the managed machine does not configure the agent.
+/// `disable-settings` removes the security, network and printer pages and the
+/// password shortcut, and makes `--option`, `--password` and `--set-id`
+/// refuse. `--config` (server and key, administrator only) still works: it is
+/// how the installer points the agent at its server. Nothing here touches the
+/// tray icon, the incoming session window or its disconnect button.
+const PINNED_HARD_SETTINGS: &[(&str, &str)] = &[("disable-settings", "Y")];
+const PINNED_BUILTIN_SETTINGS: &[(&str, &str)] = &[
+    ("hide-general-settings", "Y"),
+    ("hide-security-settings", "Y"),
+    ("hide-network-settings", "Y"),
+    ("hide-remote-printer-settings", "Y"),
+];
+
 /// Returns `true` so the caller skips `custom.txt`: a file signed by RustDesk
 /// must not rename or reconfigure this agent.
 pub fn apply() -> bool {
@@ -48,6 +62,14 @@ pub fn apply() -> bool {
     let mut local_settings = config::OVERWRITE_LOCAL_SETTINGS.write().unwrap();
     for (k, v) in PINNED_LOCAL_SETTINGS {
         local_settings.insert(k.to_string(), v.to_string());
+    }
+    let mut hard_settings = config::HARD_SETTINGS.write().unwrap();
+    for (k, v) in PINNED_HARD_SETTINGS {
+        hard_settings.insert(k.to_string(), v.to_string());
+    }
+    let mut builtin_settings = config::BUILTIN_SETTINGS.write().unwrap();
+    for (k, v) in PINNED_BUILTIN_SETTINGS {
+        builtin_settings.insert(k.to_string(), v.to_string());
     }
     true
 }
@@ -63,5 +85,15 @@ mod tests {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
         assert!(!APP_NAME.eq_ignore_ascii_case("RustDesk"));
+    }
+
+    #[test]
+    fn settings_are_locked_without_hiding_what_shows_a_session() {
+        assert!(PINNED_HARD_SETTINGS.contains(&("disable-settings", "Y")));
+        let pinned = PINNED_HARD_SETTINGS.iter().chain(PINNED_BUILTIN_SETTINGS);
+        for (k, _) in pinned {
+            assert!(!["hide-tray", "allow-hide-cm", "hide-stop-service"].contains(k));
+            assert_ne!(*k, "allow-command-line-settings-when-settings-disabled");
+        }
     }
 }
