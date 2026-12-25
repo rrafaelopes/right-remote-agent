@@ -5,6 +5,11 @@ name: Right Remote - agente Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      rr_version:
+        description: "Versão do Right Remote deste build (ex.: 10). Tem de ser maior que a do build anterior. Vazio: usa a variável RR_VERSION do repositório."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -225,6 +230,12 @@ jobs:
           RR_SERVER_KEY: ${{ secrets.RR_SERVER_KEY }}
           RR_SERVER_API: ${{ secrets.RR_SERVER_API }}
           RR_SERVER_RELAY: ${{ secrets.RR_SERVER_RELAY }}
+          # Versão própria do Right Remote (rr_version.rs): números separados por ponto.
+          # É o que o atualizador compara; vazia, o agente não se atualiza sozinho.
+          RR_VERSION: ${{ inputs.rr_version || vars.RR_VERSION }}
+          # Chave pública de publicação (rr_update.rs), base64; a privada fica fora do
+          # GitHub e do servidor (tools/rr_sign_update.py). Vazia: atualizador desligado.
+          RR_UPDATE_PK: ${{ vars.RR_UPDATE_PK || secrets.RR_UPDATE_PK }}
           # Sabor do build (rr_brand.rs): "tecnico" gera o aplicativo do técnico.
           RR_FLAVOR: ${{ matrix.flavor }}
         run: |
