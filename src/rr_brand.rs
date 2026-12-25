@@ -66,6 +66,11 @@ const PINNED_BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("hide-remote-printer-settings", "Y"),
 ];
 
+/// Set for the interface when the portal's authorization replaces the
+/// password (`rr_auth::replaces_password`): the home window then shows no
+/// password, since none opens a session.
+const PASSWORD_FREE: &str = "rr-password-free";
+
 /// Opening the installer package (a file named `...install.exe`, which the
 /// packer turns into a lone `--install`) installs at once, behind the Windows
 /// elevation prompt only, instead of showing the install page. Any other name
@@ -140,6 +145,9 @@ pub fn apply() -> bool {
     let mut builtin_settings = config::BUILTIN_SETTINGS.write().unwrap();
     for (k, v) in PINNED_BUILTIN_SETTINGS {
         builtin_settings.insert(k.to_string(), v.to_string());
+    }
+    if crate::rr_auth::enforced() {
+        builtin_settings.insert(PASSWORD_FREE.to_owned(), "Y".to_owned());
     }
     true
 }

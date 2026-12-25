@@ -80,6 +80,13 @@ pub fn enforced() -> bool {
     BUILD_KEY.map_or(false, |k| !k.trim().is_empty())
 }
 
+/// In a managed build the portal's authorization is what authenticates the
+/// session: once it has been accepted, no password, click or device TOTP is
+/// asked. A build without the key keeps RustDesk's own login.
+pub fn replaces_password(authorized: bool) -> bool {
+    authorized && enforced()
+}
+
 fn build_key() -> Option<sign::PublicKey> {
     let raw = STANDARD.decode(BUILD_KEY?.trim()).ok()?;
     sign::PublicKey::from_slice(&raw)
@@ -278,5 +285,11 @@ mod tests {
         assert_eq!(split_context("cd1/punch|rr1.abc"), ("cd1/punch", "rr1.abc"));
         assert_eq!(split_context("cd1/relay"), ("cd1/relay", ""));
         assert_eq!(split_context(""), ("", ""));
+    }
+
+    #[test]
+    fn password_is_replaced_only_by_an_accepted_authorization_in_a_managed_build() {
+        assert!(!replaces_password(false));
+        assert_eq!(replaces_password(true), enforced());
     }
 }
