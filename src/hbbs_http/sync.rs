@@ -112,6 +112,7 @@ async fn start_hbbs_sync_async() {
         tokio::select! {
             _ = interval.tick() => {
                 rr_usage.sample();
+                crate::rr_device::refresh_ipv4();
                 let url = heartbeat_url();
                 let id = Config::get_id();
                 if url.is_empty() {
@@ -264,6 +265,9 @@ async fn start_hbbs_sync_async() {
                 }
                 if let Ok(s) = response {
                     if let Ok(mut rsp) = serde_json::from_str::<HashMap::<&str, Value>>(&s) {
+                        if let Some(rr_device) = rsp.remove("rr_device") {
+                            crate::rr_device::store(&rr_device);
+                        }
                         if rsp.remove("sysinfo").is_some() {
                             info_uploaded.uploaded = false;
                             config::Status::set("sysinfo_hash", "".to_owned());

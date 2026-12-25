@@ -45,6 +45,8 @@ use common::*;
 mod auth_2fa;
 mod rr_auth;
 mod rr_brand;
+#[cfg(not(target_os = "ios"))]
+mod rr_device;
 mod rr_id;
 #[cfg(not(target_os = "ios"))]
 mod rr_usage;
