@@ -100,9 +100,21 @@ jobs:
           path: ./RustDeskTempTopMostWindow/WindowInjection/x64/Release/WindowInjection.dll
 
   windows:
-    name: x86_64-pc-windows-msvc
+    name: x86_64-pc-windows-msvc (${{ matrix.flavor }})
     needs: [bridge, topmost-window]
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Agente da máquina do cliente: só recebe.
+          - flavor: cliente
+            exe: RightRemote
+            artifact: agent
+          # Aplicativo do técnico: só controla, a partir do link do portal (rr_link.rs).
+          - flavor: tecnico
+            exe: RightRemoteTecnico
+            artifact: tecnico
     steps:
       - name: Checkout source code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -211,12 +223,14 @@ jobs:
           RR_SERVER_KEY: ${{ vars.RR_SERVER_KEY }}
           RR_SERVER_API: ${{ vars.RR_SERVER_API }}
           RR_SERVER_RELAY: ${{ vars.RR_SERVER_RELAY }}
+          # Sabor do build (rr_brand.rs): "tecnico" gera o aplicativo do técnico.
+          RR_FLAVOR: ${{ matrix.flavor }}
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk
-          # Nome próprio do executável (igual a rr_brand::APP_NAME): o empacotador extrai em
+          # Nome próprio do executável (igual ao nome do aplicativo em rr_brand.rs): o empacotador extrai em
           # %LocalAppData%\<nome do exe> e o instalador do RustDesk oficial mata rustdesk.exe.
-          Rename-Item -Path ./rustdesk/rustdesk.exe -NewName RightRemote.exe
+          Rename-Item -Path ./rustdesk/rustdesk.exe -NewName ${{ matrix.exe }}.exe
 
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
           if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
@@ -248,18 +262,18 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/RightRemote.exe
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/${{ matrix.exe }}.exe
           popd
           mkdir -p ./SignOutput
           # O nome terminado em install.exe é o que faz dois cliques instalarem direto
           # (rr_brand::installs_on_open). Versão e arquitetura ficam no nome do artefato.
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/RightRemote-install.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/${{ matrix.exe }}-install.exe
           sha256sum ./SignOutput/*.exe
 
       - name: Upload instalador (não assinado)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: right-remote-agent-${{ env.VERSION }}-windows-x86_64
+          name: right-remote-${{ matrix.artifact }}-${{ env.VERSION }}-windows-x86_64
           retention-days: 14
           if-no-files-found: error
           path: ./SignOutput/*.exe
