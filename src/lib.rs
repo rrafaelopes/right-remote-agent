@@ -49,6 +49,7 @@ mod rr_brand;
 mod rr_device;
 mod rr_id;
 mod rr_link;
+mod rr_update;
 mod rr_version;
 #[cfg(not(target_os = "ios"))]
 mod rr_usage;

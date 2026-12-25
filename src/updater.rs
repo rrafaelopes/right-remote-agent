@@ -381,6 +381,24 @@ fn update_new_version(update_msi: bool, version: &str, file_path: &PathBuf, expe
     }
 }
 
+/// Right Remote's updater (`rr_update.rs`) takes its package from the portal
+/// and reuses the two steps below as they are: the download checked against
+/// the expected size and SHA-256, and the install by the service.
+#[cfg(target_os = "windows")]
+pub(crate) fn rr_fetch_package(
+    url: &str,
+    file_path: &Path,
+    expected_size: u64,
+    expected_sha256: &str,
+) -> ResultType<()> {
+    ensure_verified_update_artifact(url, file_path, expected_size, expected_sha256)
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn rr_install_package(version: &str, file_path: &PathBuf, expected_sha256: &str) {
+    update_new_version(false, version, file_path, expected_sha256)
+}
+
 /// Queries all active connections (remote, file-transfer, port-forward, camera, terminal)
 /// from every logged-in user's --server process via IPC.
 /// The root service cannot read connection state directly since connections

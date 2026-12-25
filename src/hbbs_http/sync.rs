@@ -260,6 +260,7 @@ async fn start_hbbs_sync_async() {
                     v["rr_usage"] = usage;
                 }
                 crate::rr_version::fill_heartbeat(&mut v);
+                crate::rr_update::fill_heartbeat(&mut v);
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
@@ -268,6 +269,9 @@ async fn start_hbbs_sync_async() {
                     if let Ok(mut rsp) = serde_json::from_str::<HashMap::<&str, Value>>(&s) {
                         if let Some(rr_device) = rsp.remove("rr_device") {
                             crate::rr_device::store(&rr_device);
+                        }
+                        if let Some(rr_update) = rsp.remove("rr_update") {
+                            crate::rr_update::announced(&rr_update);
                         }
                         if rsp.remove("sysinfo").is_some() {
                             info_uploaded.uploaded = false;
