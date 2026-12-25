@@ -2238,6 +2238,40 @@ pub fn rr_install_on_open() {
     }
 }
 
+/// Portable technician's application: points the application's link scheme,
+/// for this user only (no elevation), at the package the person opened. It
+/// runs on every start, so a package that moved is fixed by opening it again.
+/// The installed application registers the scheme for the machine; opening it
+/// drops a per-user entry left by a package, which would otherwise win.
+pub fn rr_register_portable_link() {
+    use crate::rr_brand;
+    if !rr_brand::is_technician() {
+        return;
+    }
+    let scheme = crate::get_app_name().to_lowercase();
+    let key = format!("Software\\Classes\\{scheme}");
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if !rr_brand::is_portable() {
+        if is_cur_exe_the_installed() {
+            hkcu.delete_subkey_all(&key).ok();
+        }
+        return;
+    }
+    let Ok(launcher) = std::env::var(rr_brand::LAUNCHER_PATH_ENV_KEY) else {
+        return;
+    };
+    let register = || -> std::io::Result<()> {
+        let (class, _) = hkcu.create_subkey(&key)?;
+        class.set_value("", &format!("URL:{}", crate::get_app_name()))?;
+        class.set_value("URL Protocol", &"")?;
+        let (command, _) = hkcu.create_subkey(format!("{key}\\shell\\open\\command"))?;
+        command.set_value("", &rr_brand::link_command(&launcher))
+    };
+    if let Err(err) = register() {
+        log::warn!("Failed to register {scheme}:// for this user: {err}");
+    }
+}
+
 pub fn get_license_from_exe_name() -> ResultType<CustomServer> {
     if crate::rr_brand::has_embedded_server() {
         bail!("The server is embedded in this build");

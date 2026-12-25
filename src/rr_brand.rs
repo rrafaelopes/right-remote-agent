@@ -105,6 +105,34 @@ pub fn installs_on_open(args: &[String], launcher: &str) -> bool {
         && launcher.to_lowercase().ends_with("install.exe")
 }
 
+/// Full path of the package the person opened, set by the packer
+/// (`libs/portable`) for the process it starts.
+pub const LAUNCHER_PATH_ENV_KEY: &str = "RR_LAUNCHER_PATH";
+
+/// The technician's application runs without installing when the person
+/// opens the package under any name that is not the installer's: no
+/// elevation, no service, no offer to install. Opening it once is enough for
+/// the portal's links to reach it (`link_command`).
+fn portable(technician: bool, launcher: Option<&str>) -> bool {
+    technician
+        && launcher.map_or(false, |path| {
+            !path.trim().is_empty() && !path.to_lowercase().ends_with("install.exe")
+        })
+}
+
+pub fn is_portable() -> bool {
+    portable(
+        is_technician(),
+        std::env::var(LAUNCHER_PATH_ENV_KEY).ok().as_deref(),
+    )
+}
+
+/// What Windows runs for a link of the application's scheme: the package
+/// itself, since the extracted copy is rewritten by the next package opened.
+pub fn link_command(launcher: &str) -> String {
+    format!("\"{}\" \"%1\"", launcher)
+}
+
 /// Server the agent belongs to, embedded by the build from the environment
 /// (`RR_SERVER_HOST`, `RR_SERVER_KEY`, `RR_SERVER_API`, `RR_SERVER_RELAY`) so
 /// that installing needs no `--config` step. Unset or empty: nothing is
@@ -182,6 +210,9 @@ pub fn apply() -> bool {
         for (k, v) in TECHNICIAN_BUILTIN_SETTINGS {
             builtin_settings.insert(k.to_string(), v.to_string());
         }
+    }
+    if is_portable() {
+        hard_settings.insert("disable-installation".to_owned(), "Y".to_owned());
     }
     true
 }
@@ -267,5 +298,27 @@ mod tests {
             assert!(!["hide-tray", "allow-hide-cm", "hide-stop-service"].contains(k));
             assert_ne!(*k, "allow-command-line-settings-when-settings-disabled");
         }
+    }
+
+    #[test]
+    fn technician_package_runs_portable_unless_it_is_the_installer() {
+        let package = Some("C:\\Users\\ana\\Downloads\\RightRemoteTecnico.exe");
+        assert!(portable(true, package));
+        assert!(portable(true, Some("D:\\x\\RightRemoteTecnico (1).exe")));
+        assert!(!portable(true, Some("C:\\x\\RightRemoteTecnico-install.exe")));
+        assert!(!portable(true, Some("C:\\x\\RightRemoteTecnico-INSTALL.EXE")));
+        // Installed copy or the extracted executable run directly: no package.
+        assert!(!portable(true, None));
+        assert!(!portable(true, Some(" ")));
+        // The agent is installed as a service; it has no portable mode.
+        assert!(!portable(false, package));
+    }
+
+    #[test]
+    fn link_opens_the_package_the_person_kept() {
+        assert_eq!(
+            link_command("C:\\Users\\ana\\Meus Downloads\\RightRemoteTecnico.exe"),
+            "\"C:\\Users\\ana\\Meus Downloads\\RightRemoteTecnico.exe\" \"%1\""
+        );
     }
 }
