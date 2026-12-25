@@ -17,6 +17,30 @@
 /// ASCII letters, digits, `-` and `_`. No space.
 pub const APP_NAME: &str = "RightRemote";
 
+/// The technician's application is a second flavor of this build
+/// (`RR_FLAVOR=tecnico`). It only controls, and only a machine the portal
+/// sent it to (`rr_link.rs`). Its own name gives it its own install directory,
+/// URL scheme and configuration, so it lives beside the agent on one machine.
+pub const TECHNICIAN_APP_NAME: &str = "RightRemoteTecnico";
+const FLAVOR: Option<&str> = option_env!("RR_FLAVOR");
+const TECHNICIAN_FLAVOR: &str = "tecnico";
+
+fn technician(flavor: Option<&str>) -> bool {
+    flavor.map_or(false, |f| f.trim().eq_ignore_ascii_case(TECHNICIAN_FLAVOR))
+}
+
+pub fn is_technician() -> bool {
+    technician(FLAVOR)
+}
+
+/// What the technician's flavor pins on top of the agent's tables: it starts
+/// sessions and never receives one, and it never asks for a password, since
+/// the managed agent takes the portal's authorization instead (the value is
+/// only a placeholder that keeps the password prompt from opening).
+const TECHNICIAN_HARD_SETTINGS: &[(&str, &str)] = &[("conn-type", "outgoing")];
+const TECHNICIAN_BUILTIN_SETTINGS: &[(&str, &str)] =
+    &[("rr-flavor", TECHNICIAN_FLAVOR), ("default-connect-password", "-")];
+
 /// The direct IP access server (TCP 21118) and the LAN discovery listener
 /// (UDP 21119) use fixed ports the official RustDesk also binds, and neither
 /// passes through the rendezvous server. This build never starts them.
@@ -126,7 +150,9 @@ pub fn has_embedded_server() -> bool {
 /// must not rename or reconfigure this agent.
 pub fn apply() -> bool {
     use hbb_common::config;
-    *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
+    let technician = is_technician();
+    let app_name = if technician { TECHNICIAN_APP_NAME } else { APP_NAME };
+    *config::APP_NAME.write().unwrap() = app_name.to_owned();
     let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
     for (k, v) in PINNED_SETTINGS {
         settings.insert(k.to_string(), v.to_string());
@@ -149,6 +175,14 @@ pub fn apply() -> bool {
     if crate::rr_auth::enforced() {
         builtin_settings.insert(PASSWORD_FREE.to_owned(), "Y".to_owned());
     }
+    if technician {
+        for (k, v) in TECHNICIAN_HARD_SETTINGS {
+            hard_settings.insert(k.to_string(), v.to_string());
+        }
+        for (k, v) in TECHNICIAN_BUILTIN_SETTINGS {
+            builtin_settings.insert(k.to_string(), v.to_string());
+        }
+    }
     true
 }
 
@@ -163,6 +197,18 @@ mod tests {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
         assert!(!APP_NAME.eq_ignore_ascii_case("RustDesk"));
+    }
+
+    #[test]
+    fn technician_flavor_has_its_own_name_and_only_controls() {
+        assert!(technician(Some("tecnico")));
+        assert!(technician(Some(" Tecnico ")));
+        assert!(!technician(None));
+        assert!(!technician(Some("")));
+        assert!(!technician(Some("cliente")));
+        assert!(!TECHNICIAN_APP_NAME.eq_ignore_ascii_case(APP_NAME));
+        assert!(TECHNICIAN_APP_NAME.bytes().all(|b| b.is_ascii_alphanumeric()));
+        assert!(TECHNICIAN_HARD_SETTINGS.contains(&("conn-type", "outgoing")));
     }
 
     #[test]

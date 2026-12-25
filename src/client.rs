@@ -433,6 +433,9 @@ impl Client {
         (i32, String),
         bool,
     )> {
+        if !crate::rr_link::may_start(peer) {
+            bail!("Abra o atendimento pelo portal");
+        }
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
         }

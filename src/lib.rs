@@ -48,6 +48,7 @@ mod rr_brand;
 #[cfg(not(target_os = "ios"))]
 mod rr_device;
 mod rr_id;
+mod rr_link;
 #[cfg(not(target_os = "ios"))]
 mod rr_usage;
 mod trusted_devices;

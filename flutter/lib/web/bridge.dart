@@ -875,6 +875,10 @@ class RustdeskImpl {
     return js.context.callMethod('getByName', ['app-name']);
   }
 
+  Future<String> mainRrOpenLink({required String link, dynamic hint}) {
+    return Future.value('{"error":"unsupported"}');
+  }
+
   String mainUriPrefixSync({dynamic hint}) {
     throw UnimplementedError("mainUriPrefixSync");
   }
