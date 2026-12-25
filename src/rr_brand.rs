@@ -33,6 +33,15 @@ pub fn is_technician() -> bool {
     technician(FLAVOR)
 }
 
+/// The flavor as the portal and the update manifest name it.
+pub fn flavor_name() -> &'static str {
+    if is_technician() {
+        TECHNICIAN_FLAVOR
+    } else {
+        "cliente"
+    }
+}
+
 /// What the technician's flavor pins on top of the agent's tables: it starts
 /// sessions and never receives one, and it never asks for a password, since
 /// the managed agent takes the portal's authorization instead (the value is
@@ -202,6 +211,9 @@ pub fn apply() -> bool {
     }
     if crate::rr_auth::enforced() {
         builtin_settings.insert(PASSWORD_FREE.to_owned(), "Y".to_owned());
+    }
+    if let Some(version) = crate::rr_version::text() {
+        builtin_settings.insert("rr-version".to_owned(), version.to_owned());
     }
     if technician {
         for (k, v) in TECHNICIAN_HARD_SETTINGS {

@@ -29,8 +29,8 @@ class RrDeviceInfo extends StatefulWidget {
 
 class _RrDeviceInfoState extends State<RrDeviceInfo> {
   static const _keys = ['rr-device-name', 'rr-device-group', 'rr-device-ipv4'];
-  static const _labels = ['Computador', 'Grupo', 'IPv4'];
-  List<String> _values = ['', '', ''];
+  static const _labels = ['Computador', 'Grupo', 'IPv4', 'Versão'];
+  List<String> _values = ['', '', '', ''];
   Timer? _timer;
 
   @override
@@ -52,14 +52,17 @@ class _RrDeviceInfoState extends State<RrDeviceInfo> {
     super.dispose();
   }
 
-  List<String> _read() =>
-      _keys.map((key) => bind.mainGetOptionSync(key: key).trim()).toList();
+  List<String> _read() => [
+        ..._keys.map((key) => bind.mainGetOptionSync(key: key).trim()),
+        // Right Remote's own version (`rr_version.rs`), not RustDesk's.
+        bind.mainGetBuildinOption(key: 'rr-version').trim(),
+      ];
 
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).textTheme.titleLarge?.color;
     final rows = <Widget>[];
-    for (var i = 0; i < _keys.length; i++) {
+    for (var i = 0; i < _values.length; i++) {
       if (_values[i].isEmpty) continue;
       rows.add(Padding(
         padding: const EdgeInsets.only(bottom: 8),

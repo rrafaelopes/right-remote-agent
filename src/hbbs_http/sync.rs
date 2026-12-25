@@ -259,6 +259,7 @@ async fn start_hbbs_sync_async() {
                 if let Some(usage) = rr_usage.report_if_due() {
                     v["rr_usage"] = usage;
                 }
+                crate::rr_version::fill_heartbeat(&mut v);
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
