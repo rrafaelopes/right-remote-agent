@@ -218,13 +218,13 @@ jobs:
       - name: Build rustdesk
         env:
           # Chave pública do portal (base64). Vazia: o agente não exige autorização.
-          RR_AUTH_PK: ${{ vars.RR_AUTH_PK }}
+          RR_AUTH_PK: ${{ secrets.RR_AUTH_PK }}
           # Servidor embutido no agente (rr_brand.rs). RR_SERVER_HOST vazia: nada é
           # embutido e o servidor vem da configuração gravada (--config), como antes.
-          RR_SERVER_HOST: ${{ vars.RR_SERVER_HOST }}
-          RR_SERVER_KEY: ${{ vars.RR_SERVER_KEY }}
-          RR_SERVER_API: ${{ vars.RR_SERVER_API }}
-          RR_SERVER_RELAY: ${{ vars.RR_SERVER_RELAY }}
+          RR_SERVER_HOST: ${{ secrets.RR_SERVER_HOST }}
+          RR_SERVER_KEY: ${{ secrets.RR_SERVER_KEY }}
+          RR_SERVER_API: ${{ secrets.RR_SERVER_API }}
+          RR_SERVER_RELAY: ${{ secrets.RR_SERVER_RELAY }}
           # Sabor do build (rr_brand.rs): "tecnico" gera o aplicativo do técnico.
           RR_FLAVOR: ${{ matrix.flavor }}
         run: |
@@ -279,6 +279,6 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: right-remote-${{ matrix.artifact }}-${{ env.VERSION }}-windows-x86_64
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: error
           path: ./SignOutput/*.exe
