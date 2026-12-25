@@ -115,6 +115,8 @@ jobs:
           - flavor: tecnico
             exe: RightRemoteTecnico
             artifact: tecnico
+            # O mesmo pacote com o nome sem "install" roda sem instalar (rr_brand::is_portable).
+            portable: true
     steps:
       - name: Checkout source code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -268,6 +270,9 @@ jobs:
           # O nome terminado em install.exe é o que faz dois cliques instalarem direto
           # (rr_brand::installs_on_open). Versão e arquitetura ficam no nome do artefato.
           mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/${{ matrix.exe }}-install.exe
+          if [ "${{ matrix.portable }}" = "true" ]; then
+            cp ./SignOutput/${{ matrix.exe }}-install.exe ./SignOutput/${{ matrix.exe }}.exe
+          fi
           sha256sum ./SignOutput/*.exe
 
       - name: Upload instalador (não assinado)
