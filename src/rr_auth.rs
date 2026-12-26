@@ -21,8 +21,14 @@
 //!
 //! ```text
 //! {"typ":"rr-session","dev":"<this device's id>","jti":"<unique id>",
-//!  "sid":"<portal session id>","op":"<operator id>","iat":<unix s>,"exp":<unix s>}
+//!  "sid":"<portal session id>","op":"<operator id>","iat":<unix s>,"exp":<unix s>,
+//!  "cap":["control","clipboard"],"ask":true,"pv":"<policy label>"}
 //! ```
+//!
+//! `cap`, `ask` and `pv` are optional. `cap` names what the session may do
+//! beyond seeing the screen; whatever it does not name is denied, and the
+//! machine's own settings are not consulted. `ask` makes the agent wait for
+//! whoever is at the machine to accept. `pv` is only logged.
 //!
 //! Enforcement is on when the build sets `RR_AUTH_PK` to the portal's public
 //! key in standard base64. Without it this module does nothing.
@@ -32,8 +38,10 @@ use hbb_common::{
         engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
         Engine as _,
     },
+    rendezvous_proto::control_permissions::Permission,
     sodiumoxide::crypto::sign,
 };
+use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock},
@@ -51,7 +59,41 @@ const CLOCK_SKEW_SECS: i64 = 30;
 const MAX_LIFETIME_SECS: i64 = 300;
 const MAX_REMEMBERED: usize = 10_000;
 
+const MAX_POLICY_LEN: usize = 64;
+
 const BUILD_KEY: Option<&str> = option_env!("RR_AUTH_PK");
+
+/// The names the portal uses in `cap`.
+const CAPABILITIES: [(&str, Permission); 12] = [
+    ("control", Permission::keyboard),
+    ("clipboard", Permission::clipboard),
+    ("file", Permission::file),
+    ("terminal", Permission::terminal),
+    ("audio", Permission::audio),
+    ("camera", Permission::camera),
+    ("tunnel", Permission::tunnel),
+    ("restart", Permission::restart),
+    ("recording", Permission::recording),
+    ("block_input", Permission::block_input),
+    ("privacy_mode", Permission::privacy_mode),
+    ("printer", Permission::remote_printer),
+];
+/// Have no name in `cap`: a managed session never gets them.
+const NEVER_GRANTED: [Permission; 2] = [Permission::remote_modify, Permission::usb];
+/// What the connection manager calls the permissions its user can switch.
+const SWITCHES: [(&str, Permission); 8] = [
+    ("keyboard", Permission::keyboard),
+    ("clipboard", Permission::clipboard),
+    ("audio", Permission::audio),
+    ("file", Permission::file),
+    ("restart", Permission::restart),
+    ("recording", Permission::recording),
+    ("block_input", Permission::block_input),
+    ("privacy_mode", Permission::privacy_mode),
+];
+// `ControlPermissions.permissions` holds two bits per permission.
+const DENY: u64 = 1;
+const ALLOW: u64 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grant {
@@ -59,6 +101,10 @@ pub struct Grant {
     pub session: String,
     pub operator: String,
     pub exp: i64,
+    /// The known names of `cap`, in the order of `CAPABILITIES`.
+    pub capabilities: Vec<&'static str>,
+    pub ask: bool,
+    pub policy: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,6 +131,57 @@ pub fn enforced() -> bool {
 /// asked. A build without the key keeps RustDesk's own login.
 pub fn replaces_password(authorized: bool) -> bool {
     authorized && enforced()
+}
+
+/// What this build understands, for the portal to read in the heartbeat. An
+/// agent that does not say `cap` ignores it and opens the session with the
+/// machine's own settings.
+pub fn fill_heartbeat(body: &mut Value) {
+    let managed = enforced() as u8;
+    body["rr"] = json!({ "auth": managed, "cap": managed, "ask": managed, "usage": 1 });
+}
+
+fn shift(permission: Permission) -> u64 {
+    permission as u64 * 2
+}
+
+/// The session's `ControlPermissions` with every permission decided, so the
+/// machine's own settings are never consulted. `server` is what the rendezvous
+/// server sent with the connection: it can deny, never allow.
+pub fn permissions(capabilities: &[&str], server: Option<u64>) -> u64 {
+    let server = server.unwrap_or_default();
+    let named = CAPABILITIES.iter().fold(0, |bits, (name, permission)| {
+        let denied_by_server = (server >> shift(*permission)) & 0b11 == DENY;
+        let allowed = capabilities.contains(name) && !denied_by_server;
+        bits | (if allowed { ALLOW } else { DENY }) << shift(*permission)
+    });
+    NEVER_GRANTED
+        .iter()
+        .fold(named, |bits, permission| bits | DENY << shift(*permission))
+}
+
+/// Whether the user at the machine may switch `name` on in the connection
+/// manager during a session with these permissions. Switching off is always
+/// allowed.
+pub fn may_switch_on(permissions: Option<u64>, name: &str) -> bool {
+    let Some(permissions) = permissions else {
+        return false;
+    };
+    SWITCHES
+        .iter()
+        .any(|(switch, permission)| *switch == name && (permissions >> shift(*permission)) & 0b11 == ALLOW)
+}
+
+fn capabilities(cap: Option<&Value>) -> Result<Vec<&'static str>, Denied> {
+    let Some(cap) = cap else {
+        return Ok(Vec::new());
+    };
+    let listed = cap.as_array().ok_or(Denied::Malformed)?;
+    Ok(CAPABILITIES
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| listed.iter().any(|x| x.as_str() == Some(name)))
+        .collect())
 }
 
 fn build_key() -> Option<sign::PublicKey> {
@@ -118,7 +215,7 @@ fn verify(token: &str, key: &sign::PublicKey, device_id: &str, now: i64) -> Resu
         .decode(body)
         .map_err(|_| Denied::Malformed)?;
     let payload = sign::verify(&signed, key).map_err(|_| Denied::BadSignature)?;
-    let v: serde_json::Value = serde_json::from_slice(&payload).map_err(|_| Denied::Malformed)?;
+    let v: Value = serde_json::from_slice(&payload).map_err(|_| Denied::Malformed)?;
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
     let number = |k: &str| v.get(k).and_then(|x| x.as_i64());
 
@@ -144,11 +241,18 @@ fn verify(token: &str, key: &sign::PublicKey, device_id: &str, now: i64) -> Resu
     if now > exp + CLOCK_SKEW_SECS {
         return Err(Denied::Expired);
     }
+    let ask = match v.get("ask") {
+        None => false,
+        Some(ask) => ask.as_bool().ok_or(Denied::Malformed)?,
+    };
     Ok(Grant {
         jti,
         session: text("sid"),
         operator: text("op"),
         exp,
+        capabilities: capabilities(v.get("cap"))?,
+        ask,
+        policy: text("pv").chars().take(MAX_POLICY_LEN).collect(),
     })
 }
 
@@ -285,6 +389,113 @@ mod tests {
         assert_eq!(split_context("cd1/punch|rr1.abc"), ("cd1/punch", "rr1.abc"));
         assert_eq!(split_context("cd1/relay"), ("cd1/relay", ""));
         assert_eq!(split_context(""), ("", ""));
+    }
+
+    fn with(extra: Value) -> String {
+        let mut v: Value = serde_json::from_str(&payload(DEVICE, "a", NOW, NOW + 60)).unwrap();
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v.to_string()
+    }
+
+    fn state(permissions: u64, permission: Permission) -> u64 {
+        (permissions >> shift(permission)) & 0b11
+    }
+
+    #[test]
+    fn an_authorization_without_cap_only_shows_the_screen() {
+        let (pk, sk) = sign::gen_keypair();
+        let t = token(&sk, &payload(DEVICE, "a", NOW, NOW + 60));
+        let grant = verify(&t, &pk, DEVICE, NOW).unwrap();
+        assert!(grant.capabilities.is_empty());
+        assert!(!grant.ask);
+        let bits = permissions(&grant.capabilities, None);
+        for (_, permission) in CAPABILITIES {
+            assert_eq!(state(bits, permission), DENY, "{permission:?}");
+        }
+    }
+
+    #[test]
+    fn cap_allows_what_it_names_and_denies_the_rest() {
+        let (pk, sk) = sign::gen_keypair();
+        let t = token(
+            &sk,
+            &with(json!({"cap": ["clipboard", "control", "root", 7, "remote_modify", "usb"], "ask": true, "pv": "n2"})),
+        );
+        let grant = verify(&t, &pk, DEVICE, NOW).unwrap();
+        assert_eq!(grant.capabilities, ["control", "clipboard"]);
+        assert!(grant.ask);
+        assert_eq!(grant.policy, "n2");
+        let bits = permissions(&grant.capabilities, None);
+        // keyboard is permission 0 and clipboard 2 in the protocol, two bits each.
+        assert_eq!(bits & 0b11, ALLOW);
+        assert_eq!((bits >> 4) & 0b11, ALLOW);
+        for (name, permission) in CAPABILITIES {
+            let expected = if name == "control" || name == "clipboard" { ALLOW } else { DENY };
+            assert_eq!(state(bits, permission), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_name_maps_to_its_own_permission() {
+        for (name, permission) in CAPABILITIES {
+            let bits = permissions(&[name], None);
+            assert_eq!(state(bits, permission), ALLOW, "{name}");
+            assert_eq!(bits.count_ones(), 14, "{name}: one state per permission");
+            assert_eq!((bits & 0xAAA_AAAA).count_ones(), 1, "{name}: only one allowed");
+        }
+    }
+
+    #[test]
+    fn remote_modify_and_usb_are_never_granted() {
+        let all: Vec<&str> = CAPABILITIES.iter().map(|(name, _)| *name).collect();
+        let bits = permissions(&all, Some(u64::MAX / 3 * 2));
+        for permission in NEVER_GRANTED {
+            assert_eq!(state(bits, permission), DENY, "{permission:?}");
+        }
+        assert_eq!(bits.count_ones(), 14);
+    }
+
+    #[test]
+    fn the_rendezvous_server_can_deny_but_not_allow() {
+        let server = DENY << shift(Permission::keyboard) | ALLOW << shift(Permission::file);
+        let bits = permissions(&["control", "clipboard"], Some(server));
+        assert_eq!(state(bits, Permission::keyboard), DENY);
+        assert_eq!(state(bits, Permission::clipboard), ALLOW);
+        assert_eq!(state(bits, Permission::file), DENY);
+    }
+
+    #[test]
+    fn refuses_cap_or_ask_of_the_wrong_type() {
+        let (pk, sk) = sign::gen_keypair();
+        for extra in [json!({"cap": "control"}), json!({"cap": {"control": true}}), json!({"ask": "no"}), json!({"ask": 0})] {
+            let t = token(&sk, &with(extra.clone()));
+            assert_eq!(verify(&t, &pk, DEVICE, NOW), Err(Denied::Malformed), "{extra}");
+        }
+        let t = token(&sk, &with(json!({"cap": [], "ask": false, "pv": "x".repeat(200)})));
+        let grant = verify(&t, &pk, DEVICE, NOW).unwrap();
+        assert!(grant.capabilities.is_empty() && !grant.ask);
+        assert_eq!(grant.policy.len(), MAX_POLICY_LEN);
+    }
+
+    #[test]
+    fn the_user_at_the_machine_can_only_switch_on_what_was_granted() {
+        let bits = Some(permissions(&["control", "file", "terminal"], None));
+        assert!(may_switch_on(bits, "keyboard"));
+        assert!(may_switch_on(bits, "file"));
+        assert!(!may_switch_on(bits, "clipboard"));
+        assert!(!may_switch_on(bits, "audio"));
+        assert!(!may_switch_on(bits, "terminal"));
+        assert!(!may_switch_on(None, "keyboard"));
+    }
+
+    #[test]
+    fn the_heartbeat_says_what_this_build_understands() {
+        let mut body = json!({});
+        fill_heartbeat(&mut body);
+        let managed = enforced() as u8;
+        assert_eq!(body["rr"], json!({"auth": managed, "cap": managed, "ask": managed, "usage": 1}));
     }
 
     #[test]
