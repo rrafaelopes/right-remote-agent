@@ -446,6 +446,7 @@ pub struct Connection<'a> {
     controlled_context: Option<ControlledContext>,
     // Right Remote: this connection presented a valid portal authorization.
     rr_authorized: bool,
+    rr_ask: bool,
     rr_permissions_id: Option<raii::ControlPermissionsID>,
     lr: LoginRequest,
     // Authentication retries may update credentials, but not the requested session scope.
@@ -681,6 +682,7 @@ impl Connection<'_> {
             server_audit_file: "".to_owned(),
             controlled_context,
             rr_authorized: false,
+            rr_ask: false,
             rr_permissions_id: None,
             lr: Default::default(),
             login_scope: None,
@@ -2026,6 +2028,7 @@ impl Connection<'_> {
             .retain(|(conn_id, _)| *conn_id != id);
         self.rr_permissions_id = Some(raii::ControlPermissionsID::new(id, &control_permissions));
         self.control_permissions = control_permissions;
+        self.rr_ask = grant.ask;
         // The peer was told at the start what the machine's settings denied.
         for (permission, enabled) in [
             (Permission::Keyboard, self.keyboard),
@@ -3303,6 +3306,13 @@ impl Connection<'_> {
 
             if crate::rr_auth::replaces_password(self.rr_authorized) {
                 self.require_2fa.take();
+                if self.rr_ask {
+                    // Opens when the user at the machine accepts (`ipc::Data::Authorize`).
+                    self.try_start_cm(lr.my_id, lr.my_name, false);
+                    self.send_login_error(crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS)
+                        .await;
+                    return true;
+                }
                 if !self.send_logon_response_and_keep_alive().await {
                     return false;
                 }
