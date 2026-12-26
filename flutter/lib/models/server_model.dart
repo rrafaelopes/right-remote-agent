@@ -828,6 +828,9 @@ class Client {
   bool fromSwitch = false;
   bool inVoiceCall = false;
   bool incomingVoiceCall = false;
+  // Right Remote: what the portal's authorization denied to this session. The
+  // agent refuses to switch these on, so the connection window does not offer it.
+  Set<String> rrDenied = {};
 
   RxInt unreadChatMessageCount = 0.obs;
 
@@ -857,6 +860,18 @@ class Client {
     fromSwitch = json['from_switch'];
     inVoiceCall = json['in_voice_call'];
     incomingVoiceCall = json['incoming_voice_call'];
+    if (bind.mainGetBuildinOption(key: 'rr-password-free') == 'Y') {
+      rrDenied = {
+        if (!keyboard) 'keyboard',
+        if (!clipboard) 'clipboard',
+        if (!audio) 'audio',
+        if (!file) 'file',
+        if (!restart) 'restart',
+        if (!recording) 'recording',
+        if (!blockInput) 'block_input',
+        if (!privacyMode) 'privacy_mode',
+      };
+    }
   }
 
   Map<String, dynamic> toJson() {

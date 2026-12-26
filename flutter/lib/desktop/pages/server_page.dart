@@ -712,7 +712,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable audio'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('audio'),
                       ),
                       buildPermissionIcon(
                         client.recording,
@@ -727,7 +728,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable recording session'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('recording'),
                       ),
                     ]
                   : [
@@ -744,7 +746,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable keyboard/mouse'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('keyboard'),
                       ),
                       buildPermissionIcon(
                         client.clipboard,
@@ -759,7 +762,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable clipboard'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('clipboard'),
                       ),
                       buildPermissionIcon(
                         client.audio,
@@ -774,7 +778,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable audio'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('audio'),
                       ),
                       buildPermissionIcon(
                         client.file,
@@ -789,7 +794,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable file copy and paste'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('file'),
                       ),
                       buildPermissionIcon(
                         client.restart,
@@ -804,7 +810,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable remote restart'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('restart'),
                       ),
                       buildPermissionIcon(
                         client.recording,
@@ -819,7 +826,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                           });
                         },
                         translate('Enable recording session'),
-                        canModify: canModifyPermission,
+                        canModify: canModifyPermission &&
+                            !client.rrDenied.contains('recording'),
                       ),
                       // only windows support block input
                       if (isWindows)
@@ -836,7 +844,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                             });
                           },
                           translate('Enable blocking user input'),
-                          canModify: canModifyPermission,
+                          canModify: canModifyPermission &&
+                              !client.rrDenied.contains('block_input'),
                         ),
                       if (bind.mainSupportedPrivacyModeImpls() != '[]')
                         buildPermissionIcon(
@@ -852,7 +861,8 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
                             });
                           },
                           translate('Enable privacy mode'),
-                          canModify: canModifyPermission,
+                          canModify: canModifyPermission &&
+                              !client.rrDenied.contains('privacy_mode'),
                         )
                     ],
             ),
