@@ -446,6 +446,7 @@ pub struct Connection<'a> {
     controlled_context: Option<ControlledContext>,
     // Right Remote: this connection presented a valid portal authorization.
     rr_authorized: bool,
+    rr_permissions_id: Option<raii::ControlPermissionsID>,
     lr: LoginRequest,
     // Authentication retries may update credentials, but not the requested session scope.
     // A digest, so no peer-controlled strings are retained.
@@ -680,6 +681,7 @@ impl Connection<'_> {
             server_audit_file: "".to_owned(),
             controlled_context,
             rr_authorized: false,
+            rr_permissions_id: None,
             lr: Default::default(),
             login_scope: None,
             peer_argb: 0u32,
@@ -864,6 +866,10 @@ impl Connection<'_> {
                         }
                         ipc::Data::SwitchPermission{name, enabled} => {
                             log::info!("Change permission {} -> {}", name, enabled);
+                            if enabled && conn.rr_denies_switch_on(&name) {
+                                log::warn!("Right Remote: {} is not in this session's authorization", name);
+                                continue;
+                            }
                             // Android broadcasts these to every connection; only remote sessions use them.
                             if (&name == "keyboard" || &name == "clipboard") && !conn.is_remote() {
                                 continue;
@@ -1962,13 +1968,17 @@ impl Connection<'_> {
         match crate::rr_auth::authorize(&context, &Config::get_id()) {
             Ok(grant) => {
                 log::info!(
-                    "Right Remote: connection #{} from {} authorized, session={}, operator={}",
+                    "Right Remote: connection #{} from {} authorized, session={}, operator={}, cap={:?}, ask={}, pv={}",
                     self.inner.id(),
                     self.ip,
                     grant.session,
-                    grant.operator
+                    grant.operator,
+                    grant.capabilities,
+                    grant.ask,
+                    grant.policy
                 );
                 self.rr_authorized = true;
+                self.apply_rr_grant(&grant).await;
                 true
             }
             Err(reason) => {
@@ -1983,6 +1993,63 @@ impl Connection<'_> {
                 false
             }
         }
+    }
+
+    /// Right Remote: the portal's authorization decides every permission of the session. It
+    /// replaces what was fixed from the machine's settings when the connection was created,
+    /// before anything of the login looks at a permission.
+    async fn apply_rr_grant(&mut self, grant: &crate::rr_auth::Grant) {
+        let permissions = crate::rr_auth::permissions(
+            &grant.capabilities,
+            self.control_permissions.as_ref().map(|c| c.permissions),
+        );
+        let control_permissions = Some(ControlPermissions {
+            permissions,
+            ..Default::default()
+        });
+        self.keyboard = Self::permission(keys::OPTION_ENABLE_KEYBOARD, &control_permissions);
+        self.clipboard = Self::permission(keys::OPTION_ENABLE_CLIPBOARD, &control_permissions);
+        self.audio = Self::permission(keys::OPTION_ENABLE_AUDIO, &control_permissions);
+        self.file = Self::permission(keys::OPTION_ENABLE_FILE_TRANSFER, &control_permissions);
+        self.restart = Self::permission(keys::OPTION_ENABLE_REMOTE_RESTART, &control_permissions);
+        self.recording =
+            Self::permission(keys::OPTION_ENABLE_RECORD_SESSION, &control_permissions);
+        self.block_input = Self::permission(keys::OPTION_ENABLE_BLOCK_INPUT, &control_permissions);
+        self.privacy_mode =
+            Self::permission(keys::OPTION_ENABLE_PRIVACY_MODE, &control_permissions);
+        // The process-wide view (remote_modify, file clipboard) must see this session's value
+        // and not the one the rendezvous server sent.
+        let id = self.inner.id();
+        CONTROL_PERMISSIONS_ARRAY
+            .lock()
+            .unwrap()
+            .retain(|(conn_id, _)| *conn_id != id);
+        self.rr_permissions_id = Some(raii::ControlPermissionsID::new(id, &control_permissions));
+        self.control_permissions = control_permissions;
+        // The peer was told at the start what the machine's settings denied.
+        for (permission, enabled) in [
+            (Permission::Keyboard, self.keyboard),
+            (Permission::Clipboard, self.clipboard),
+            (Permission::Audio, self.audio),
+            (Permission::File, self.file),
+            (Permission::Restart, self.restart),
+            (Permission::Recording, self.recording),
+            (Permission::BlockInput, self.block_input),
+            (Permission::PrivacyMode, self.privacy_mode),
+        ] {
+            self.send_permission(permission, enabled).await;
+        }
+    }
+
+    /// Right Remote: whoever is at the machine can switch a permission off, and back on only
+    /// if the authorization allowed it.
+    fn rr_denies_switch_on(&self, name: &str) -> bool {
+        crate::rr_auth::enforced()
+            && !(self.rr_authorized
+                && crate::rr_auth::may_switch_on(
+                    self.control_permissions.as_ref().map(|c| c.permissions),
+                    name,
+                ))
     }
 
     async fn send_logon_response_and_keep_alive(&mut self) -> bool {
